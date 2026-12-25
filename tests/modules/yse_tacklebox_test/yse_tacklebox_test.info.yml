@@ -1,0 +1,4 @@
+name: 'YSE Tacklebox test'
+type: module
+description: 'A stand-in for the block of the Facets module.'
+package: Testing

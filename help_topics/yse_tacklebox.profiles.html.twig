@@ -1,0 +1,20 @@
+---
+label: 'Editing profiles and changing their type'
+top_level: true
+---
+<h2>{% trans %}Goal{% endtrans %}</h2>
+<p>{% trans %}Understand which fields you see when you edit a profile, and what happens to a person's roles when you change the primary type of their profile.{% endtrans %}</p>
+<h2>{% trans %}Which form you see{% endtrans %}</h2>
+<ul>
+  <li>{% trans %}Most people see a form with the fields for that type of profile, such as faculty or student. Postdocs have the same form as staff.{% endtrans %}</li>
+  <li>{% trans %}Profile managers see their own form for every profile.{% endtrans %}</li>
+  <li>{% trans %}Administrators see all the fields. To see the form for profile managers, add the <em>Profile Manager</em> role to your own account.{% endtrans %}</li>
+</ul>
+<p>{% trans %}You see the default form if the profile has no type yet, or if its type has no form of its own.{% endtrans %}</p>
+<h2>{% trans %}Changing the type of a profile{% endtrans %}</h2>
+<ol>
+  <li>{% trans %}Edit the profile, and check that it has the person's NetID.{% endtrans %}</li>
+  <li>{% trans %}Choose another primary type and save. If a user logs in with that NetID, their faculty, student or staff role is replaced with the role for the new type.{% endtrans %}</li>
+  <li>{% trans %}Read the message at the top of the page. It tells you which role was added, or that no user has the NetID. There is no message if the new type has no role, but the old role is still removed.{% endtrans %}</li>
+</ol>
+<p>{% trans %}The roles change as soon as you save, even if you save a draft. People who are no longer staff also lose the profile manager, content manager and faculty support roles. Nothing changes between staff and postdoc.{% endtrans %}</p>
