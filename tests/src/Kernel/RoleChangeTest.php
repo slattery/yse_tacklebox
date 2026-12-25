@@ -139,4 +139,23 @@ class RoleChangeTest extends TackleboxTestBase {
     $this->assertSame([], $this->takeMessages());
   }
 
+  /**
+   * Tests that a draft changes roles before it is published.
+   *
+   * It does not matter who saves it, so people can change their own roles if
+   * they can change the type of their own profile.
+   */
+  public function testDraftByTheUser(): void {
+    $account = $this->createCasUser(['student']);
+    $this->setCurrentUser($account);
+    $profile = $this->createProfile('Student', 'sb123');
+    $profile->save();
+    $profile->set('field_primary_restype_taxref', $this->types['Faculty']);
+    $profile->setNewRevision();
+    $profile->isDefaultRevision(FALSE);
+    $profile->save();
+
+    $this->assertRoles(['faculty'], $account);
+  }
+
 }

@@ -2,193 +2,138 @@
 
 /**
  * @file
- * Examples demonstrating how to implement and invoke hooks.
+ * Hook implementations for the YSE Tacklebox module.
  */
 
 use Drupal\Core\Block\BlockPluginInterface;
-use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Entity\EntityInterface;
-use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Field\EntityReferenceFieldItemListInterface;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\Core\Url;
 use Drupal\node\NodeInterface;
-
-/**
- * Implements hook_help().
- */
-function yse_tacklebox_help($route_name, RouteMatchInterface $route_match) {
-  if ($route_name == 'help.page.yse_tacklebox') {
-    $text = file_get_contents(__DIR__ . '/README.md');
-    if (!Drupal::moduleHandler()->moduleExists('markdown')) {
-      return '<pre>' . $text . '</pre>';
-    }
-    else {
-      /** @var \Drupal\markdown\PluginManager\ParserManagerInterface $parser_manager */
-      $parser_manager = \Drupal::service('plugin.manager.markdown.parser');
-      $parser = $parser_manager->getDefaultParser([
-        'render_strategy' => ['type' => 'none'],
-      ]);
-      return $parser->parse($text);
-    }
-  }
-  return NULL;
-}
-
+use Drupal\user\Entity\User;
+use Drupal\user\UserInterface;
 
 /**
  * Implements hook_entity_form_mode_alter().
  *
- * We want to isolate large groups of fields for the editor to make profile editing easier
- * We have form modes defined for entities that need them but without explicit hooks we cannot
- * present them as normal edit links.   We could pull in a huge inline form where we specify
- * the form mode, like we do with TICL paragraphs, but then you need a route and a menu and
- * training to avoid the edit button!  So instead we try to steer the appropriate form to the
- * editor in the normal edit context.
- * Notes:
- *   0. assume that permissions are being handled normally for read write
- *    a. this means not checking for netid on entities if we confer ownership already
- *   1. check for bundle to see if we need to act
- *   2. check for conditions that governs the mode to use
- *    a. on entity
- *    b. with currentuser
- *    c. environmental, etc.
+ * Profiles have many fields, so each type of profile has a form mode with only
+ * the fields it needs. This shows the right one on the normal edit page, so
+ * that editors don't need separate links. Drupal uses the default form if the
+ * form mode does not exist.
  *
- * @see hook_entity_form_mode_alter()
+ * This does not check access. Drupal has already done that.
  */
-function yse_tacklebox_entity_form_mode_alter(&$form_mode, EntityInterface $entity) {
+function yse_tacklebox_entity_form_mode_alter(string &$form_mode, EntityInterface $entity): void {
+  $roles = \Drupal::currentUser()->getRoles();
+  $is_admin = in_array('administrator', $roles, TRUE);
+  $is_manager = in_array('profile_manager', $roles, TRUE);
 
-    $account = \Drupal::currentUser();
-    $user_roles = $account->getRoles();
-    $is_admin   = in_array('administrator', $user_roles) ? true : false;
-    $is_student = in_array('student', $user_roles) ? true : false;
-    $is_staff   = in_array('staff',   $user_roles) ? true : false;
-    $is_faculty = in_array('faculty', $user_roles) ? true : false;
-    $is_manager = in_array('profile_manager', $user_roles) ? true : false;
-
-  if ($entity->bundle() == 'yse_detail_profile') {
-  // Here we check the profile type rather than user role since a staffer might edit a faculty profile, etc.
-    $form_view_clue = _yse_tacklebox_profile_type($entity);
-    $form_view_more  = $entity->get('field_student_degree_type_taxref');
-
-    // PhDs have been relegated back the student status.
-    // if ($form_view_more){
-    //  if ($entity->get('field_student_degree_type_taxref')->referencedEntities()){
-    //    $mod = $entity->get('field_student_degree_type_taxref')->referencedEntities()[0]->label();
-    //    if ($mod and $mod == 'PhD'){
-    //      $form_view_clue = 'student';
-    //    }
-    //  }
-    //}
-
-    if (strtolower($form_view_clue) == 'postdoc'){
-       $form_view_clue = 'staff';
+  if ($entity instanceof NodeInterface && $entity->bundle() === 'yse_detail_profile') {
+    if ($is_admin && $is_manager) {
+      // Administrators can see what profile managers see by adding the role.
+      \Drupal::messenger()->addWarning(t('You are using the profile_manager view mode profile form. You can instead see the Default with all fields by removing "Profile Manager" from your user roles.'));
+      $form_mode = 'form_manager';
     }
-
-    $form_view_name = 'form_' . strtolower($form_view_clue);
-
-    if ($is_admin){
-      if (in_array('profile_manager', $user_roles)) {
-      // let admins see what users see by toggling the 'profile_manager' role.
-        \Drupal::messenger()->addWarning('You are using the profile_manager view mode profile form.  You can instead see the Default with all fields by by removing "Profile Manager" from your user roles.');
-        $form_mode = 'form_manager';
-      } else {
-        \Drupal::messenger()->addMessage('You are using the Default profile form.  You can instead see the profile_manager view mode by adding "Profile Manager" to your user roles.');
-        // let the Default load
-      }
-    } elseif ($is_manager){
-        $form_mode = 'form_manager';
-    } elseif ($form_view_clue !== ''){
-        $form_mode = $form_view_name;
+    elseif ($is_admin) {
+      \Drupal::messenger()->addMessage(t('You are using the Default profile form. You can instead see the profile_manager view mode by adding "Profile Manager" to your user roles.'));
     }
-  }  elseif ($entity instanceof \Drupal\user\UserInterface) {
-  // Here we check the user role for the form mode
-    if (!$is_admin){
-      if (in_array('profile_manager', $user_roles)) {
-        $form_mode = 'form_manager';
-      } elseif ($is_student){
-        $form_mode = 'form_student';
-      } elseif ($is_faculty){
-        $form_mode = 'form_faculty';
-      } else {
-        $form_mode = 'form_staff';
+    elseif ($is_manager) {
+      $form_mode = 'form_manager';
+    }
+    else {
+      // Use the type of the profile, not the role of the user, because staff
+      // can edit the profiles of faculty, for example.
+      $type = strtolower(_yse_tacklebox_profile_type($entity));
+      if ($type !== '') {
+        $form_mode = 'form_' . ($type === 'postdoc' ? 'staff' : $type);
       }
     }
   }
+  elseif ($entity instanceof UserInterface && !$is_admin) {
+    $form_mode = match (TRUE) {
+      $is_manager => 'form_manager',
+      in_array('student', $roles, TRUE) => 'form_student',
+      in_array('faculty', $roles, TRUE) => 'form_faculty',
+      default => 'form_staff',
+    };
+  }
 }
-
 
 /**
  * Returns the name of a profile's primary type, or '' if it has none.
  */
 function _yse_tacklebox_profile_type(NodeInterface $profile): string {
-  $types = $profile->get('field_primary_restype_taxref')->referencedEntities();
+  $field = $profile->get('field_primary_restype_taxref');
+  assert($field instanceof EntityReferenceFieldItemListInterface);
+  $types = $field->referencedEntities();
   return $types ? (string) reset($types)->label() : '';
 }
 
-
-function yse_tacklebox_node_presave(EntityInterface $node) {
-
-  $root_level_roles = ['faculty','student','staff'];
-  $aux_roles = ['staff' => ['profile_manager','content_manager','faculty_support']];
-
-  if ($node->bundle() == 'yse_detail_profile'){
-    // Avoid a round-robin with new profile stubs.
-    if (!$node->isNew()) {
-      $netid = $node->get('field_yse_netid')->getString();
-      $new_primary = _yse_tacklebox_profile_type($node);
-      $old_primary = _yse_tacklebox_profile_type($node->getOriginal());
-
-      if (!empty($netid) && !empty($new_primary) && !empty($old_primary) && ($new_primary !== $old_primary)){
-        $netid = strtolower($netid);
-        $newtype = strtolower($new_primary);
-        $oldtype = strtolower($old_primary);
-
-        if (($oldtype === 'postdoc' && $newtype === 'staff') || ($oldtype === 'staff' && $newtype === 'postdoc')){
-          //swapping to/from postdoc is treated as a cosmetic change
-          //no-op in terms of user roles
-          return \Drupal::service('messenger')->addMessage('Swapping to/from Staff and Postdoc, roles left intact for ' . $node->label());
-        } else {
-          $uid = \Drupal::service('cas.user_manager')->getUidForCasUsername($netid);
-          if (empty($uid)){
-            return \Drupal::service('messenger')->addMessage('NetID ' . $netid . ' did not resolve to a user record, no role assignment for ' . $node->label());
-          } else {
-            $user = \Drupal\user\Entity\User::load($uid);
-            //Make sure we don't have any more than one root level role
-            foreach ($root_level_roles as $removal){
-              $user->removeRole($removal);
-            }
-            if (!empty($aux_roles[$oldtype])){
-              foreach ($aux_roles[$oldtype] as $aux_rm){
-                $user->removeRole($aux_rm);
-              }
-            }
-            $newrole = $newtype == 'postdoc' ? 'staff' : $newtype;
-            $newname = $newtype == 'postdoc' ? 'Staff' : $new_primary;
-
-            if (in_array($newrole, $root_level_roles)) {
-              $user->addRole($newrole);
-              \Drupal::service('messenger')->addMessage('Role ' . $newname . ' assigned to user record for ' . $node->label());
-            }
-            $user->save();
-          }
-        }
-      }
-    }
+/**
+ * Implements hook_ENTITY_TYPE_presave() for node entities.
+ *
+ * Updates the roles of a user when the primary type of their profile changes.
+ */
+function yse_tacklebox_node_presave(NodeInterface $node): void {
+  // Skip new profiles, because they can be created while a user is created.
+  if ($node->bundle() !== 'yse_detail_profile' || $node->isNew()) {
+    return;
   }
-}
+  $netid = strtolower($node->get('field_yse_netid')->getString());
+  $new_name = _yse_tacklebox_profile_type($node);
+  $original = $node->getOriginal();
+  $old_name = $original instanceof NodeInterface ? _yse_tacklebox_profile_type($original) : '';
+  if ($netid === '' || $new_name === '' || $old_name === '' || $new_name === $old_name) {
+    return;
+  }
 
+  $messenger = \Drupal::messenger();
+  $new_type = strtolower($new_name);
+  $old_type = strtolower($old_name);
+  // Postdocs have the staff role, so nothing changes between these two.
+  if (in_array([$old_type, $new_type], [['postdoc', 'staff'], ['staff', 'postdoc']], TRUE)) {
+    $messenger->addMessage(t('Swapping to/from Staff and Postdoc, roles left intact for @name', ['@name' => $node->label()]));
+    return;
+  }
+
+  $uid = \Drupal::service('cas.user_manager')->getUidForCasUsername($netid);
+  $user = $uid ? User::load($uid) : NULL;
+  if (!$user) {
+    $messenger->addMessage(t('NetID @netid did not resolve to a user record, no role assignment for @name', [
+      '@netid' => $netid,
+      '@name' => $node->label(),
+    ]));
+    return;
+  }
+
+  // A user has only one of the main roles.
+  $main_roles = ['faculty', 'student', 'staff'];
+  // Roles that people lose when they are no longer staff.
+  $staff_roles = ['profile_manager', 'content_manager', 'faculty_support'];
+  foreach ($old_type === 'staff' ? [...$main_roles, ...$staff_roles] : $main_roles as $role) {
+    $user->removeRole($role);
+  }
+  $new_role = $new_type === 'postdoc' ? 'staff' : $new_type;
+  if (in_array($new_role, $main_roles, TRUE)) {
+    $user->addRole($new_role);
+    $messenger->addMessage(t('Role @role assigned to user record for @name', [
+      '@role' => $new_type === 'postdoc' ? 'Staff' : $new_name,
+      '@name' => $node->label(),
+    ]));
+  }
+  $user->save();
+}
 
 /**
- * Implements hook_block_build_BASE_BLOCK_ID_alter().
+ * Implements hook_block_build_BASE_BLOCK_ID_alter() for facet_block.
+ *
+ * Makes the blocks of the Facets module part of the page, so that BigPipe does
+ * not load them afterwards.
  */
-function yse_tacklebox_block_build_facet_block_alter(array &$build, BlockPluginInterface $block) {
-  // Disable BigPipe placeholder for this block.
+function yse_tacklebox_block_build_facet_block_alter(array &$build, BlockPluginInterface $block): void {
   $build['#create_placeholder'] = FALSE;
 }
-
 
 /**
  * Implements hook_field_widget_complete_form_alter().
