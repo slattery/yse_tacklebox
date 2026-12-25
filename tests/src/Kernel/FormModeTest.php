@@ -45,6 +45,26 @@ class FormModeTest extends TackleboxTestBase {
   }
 
   /**
+   * Tests a profile without a type, such as a new one.
+   */
+  public function testProfileWithoutType(): void {
+    $expected = [
+      'default' => ['staff'],
+      'form_manager' => ['profile_manager'],
+    ];
+    foreach ($expected as $form_mode => $roles) {
+      $this->setUpCurrentUser(['roles' => $roles]);
+      $this->assertSame($form_mode, $this->getFormMode($this->createProfile(NULL)));
+    }
+    // The type can also be a term that was deleted.
+    $profile = $this->createProfile('Faculty');
+    $profile->save();
+    $this->types['Faculty']->delete();
+    $this->setUpCurrentUser();
+    $this->assertSame('default', $this->getFormMode(Node::load($profile->id())));
+  }
+
+  /**
    * Tests that the form display is used if it exists, or else the default one.
    */
   public function testFormDisplay(): void {

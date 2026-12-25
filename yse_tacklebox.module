@@ -69,7 +69,7 @@ function yse_tacklebox_entity_form_mode_alter(&$form_mode, EntityInterface $enti
 
   if ($entity->bundle() == 'yse_detail_profile') {
   // Here we check the profile type rather than user role since a staffer might edit a faculty profile, etc.
-    $form_view_clue = $entity->get('field_primary_restype_taxref')->referencedEntities()[0]->label();
+    $form_view_clue = _yse_tacklebox_profile_type($entity);
     $form_view_more  = $entity->get('field_student_degree_type_taxref');
 
     // PhDs have been relegated back the student status.
@@ -99,7 +99,7 @@ function yse_tacklebox_entity_form_mode_alter(&$form_mode, EntityInterface $enti
       }
     } elseif ($is_manager){
         $form_mode = 'form_manager';
-    } else {
+    } elseif ($form_view_clue !== ''){
         $form_mode = $form_view_name;
     }
   }  elseif ($entity instanceof \Drupal\user\UserInterface) {
@@ -119,6 +119,15 @@ function yse_tacklebox_entity_form_mode_alter(&$form_mode, EntityInterface $enti
 }
 
 
+/**
+ * Returns the name of a profile's primary type, or '' if it has none.
+ */
+function _yse_tacklebox_profile_type(NodeInterface $profile): string {
+  $types = $profile->get('field_primary_restype_taxref')->referencedEntities();
+  return $types ? (string) reset($types)->label() : '';
+}
+
+
 function yse_tacklebox_node_presave(EntityInterface $node) {
 
   $root_level_roles = ['faculty','student','staff'];
@@ -128,8 +137,8 @@ function yse_tacklebox_node_presave(EntityInterface $node) {
     // Avoid a round-robin with new profile stubs.
     if (!$node->isNew()) {
       $netid = $node->get('field_yse_netid')->getString();
-      $new_primary = $node->get('field_primary_restype_taxref')->referencedEntities()[0]->getName();
-      $old_primary = $node->original->get('field_primary_restype_taxref')->referencedEntities()[0]->getName();
+      $new_primary = _yse_tacklebox_profile_type($node);
+      $old_primary = _yse_tacklebox_profile_type($node->getOriginal());
 
       if (!empty($netid) && !empty($new_primary) && !empty($old_primary) && ($new_primary !== $old_primary)){
         $netid = strtolower($netid);

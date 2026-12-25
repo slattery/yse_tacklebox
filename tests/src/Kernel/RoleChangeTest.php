@@ -124,4 +124,19 @@ class RoleChangeTest extends TackleboxTestBase {
     $this->assertSame([], $this->takeMessages());
   }
 
+  /**
+   * Tests adding and removing the type of a profile.
+   */
+  public function testProfileWithoutType(): void {
+    $account = $this->createCasUser(['student']);
+    $profile = $this->createProfile(NULL, 'sb123');
+    $profile->save();
+    $profile->setTitle('New name')->save();
+    $profile->set('field_primary_restype_taxref', $this->types['Faculty'])->save();
+    $profile->set('field_primary_restype_taxref', NULL)->save();
+
+    $this->assertRoles(['student'], $account);
+    $this->assertSame([], $this->takeMessages());
+  }
+
 }
