@@ -12,6 +12,7 @@ use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\node\NodeInterface;
 
@@ -190,17 +191,16 @@ function yse_tacklebox_block_build_facet_block_alter(array &$build, BlockPluginI
 
 
 /**
- * Implements hook_preprocess_HOOK() for field_multiple_value_form().
- * we try to augment generic 'Add another...' button labels with the field label
+ * Implements hook_field_widget_complete_form_alter().
+ *
+ * Adds the label of the field to the "Add another item" button. This happens
+ * when the form is built, not when it is displayed, because Drupal compares the
+ * submitted label with the one in the form to find out which button was used.
  */
-function yse_tacklebox_preprocess_field_multiple_value_form(&$variables) {
-  /** value calls render from \Drupal\Core\StringTranslation\TranslatableMarkup **/
-  if (isset($variables['button']['#value']) && ($variables['button']['#value']->render() == 'Add another item')) {
-    if (isset($variables['element']['#title'])){
-      /** title is not TranslatableMarkup **/
-      $fieldlabel = $variables['element']['#title'];
-      $addmoretxt = "Add another {$fieldlabel} item";
-      $variables['button']['#value'] = t($addmoretxt);
-    }
+function yse_tacklebox_field_widget_complete_form_alter(array &$field_widget_complete_form, FormStateInterface $form_state, array $context): void {
+  $widget = &$field_widget_complete_form['widget'];
+  $label = $widget['add_more']['#value'] ?? NULL;
+  if (isset($widget['#title']) && $label instanceof TranslatableMarkup && $label->getUntranslatedString() === 'Add another item') {
+    $widget['add_more']['#value'] = t('Add another @title item', ['@title' => $widget['#title']]);
   }
 }
